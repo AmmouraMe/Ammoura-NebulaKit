@@ -1,4 +1,5 @@
 import { json, error } from '@sveltejs/kit';
+import { putFileToR2, NO_MEDIA_BUCKET_MESSAGE } from '$lib/server/r2-upload';
 import type { RequestHandler } from './$types';
 import { getDB, getCustomizationZones, createMediaLibraryItem } from '$lib/server/db';
 import {
@@ -106,23 +107,15 @@ export const POST: RequestHandler = async ({
   }
 
   // Store the ORIGINAL untouched — the print file is generated from it.
-  let url: string;
-  if (platform.env.MEDIA_BUCKET) {
-    const extension = file.name.split('.').pop() || 'png';
-    const unique = `${Date.now()}-${crypto.randomUUID()}`;
-    const key = `${siteId}/designs/${unique}.${extension}`;
-    await platform.env.MEDIA_BUCKET.put(key, await file.arrayBuffer(), {
-      httpMetadata: { contentType: file.type }
-    });
-    url = `/api/media/${key}`;
-  } else {
-    // No bucket bound (bare local dev): fall back to an inline copy so the
-    // flow still works, accepting that it is not a production path.
-    const buffer = new Uint8Array(await file.arrayBuffer());
-    let binary = '';
-    for (const byte of buffer) binary += String.fromCharCode(byte);
-    url = `data:${file.type};base64,${btoa(binary)}`;
+  // Streamed, not buffered; and no base64-into-D1 fallback without a bucket.
+  if (!platform.env.MEDIA_BUCKET) {
+    throw error(503, NO_MEDIA_BUCKET_MESSAGE);
   }
+  const extension = file.name.split('.').pop() || 'png';
+  const unique = `${Date.now()}-${crypto.randomUUID()}`;
+  const key = `${siteId}/designs/${unique}.${extension}`;
+  await putFileToR2(platform.env.MEDIA_BUCKET, key, file, file.type);
+  const url = `/api/media/${key}`;
 
   const mediaItem = await createMediaLibraryItem(db, siteId, {
     type: 'image',
