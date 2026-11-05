@@ -9,6 +9,18 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { POST } from './+server';
 import type { RequestEvent } from '@sveltejs/kit';
+import { createOrder } from '$lib/server/db/orders';
+import { repriceCheckout, CheckoutPricingError } from '$lib/server/checkout-pricing';
+
+vi.mock('$lib/server/checkout-pricing', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('$lib/server/checkout-pricing')>();
+  return { ...actual, repriceCheckout: vi.fn() };
+});
+
+vi.mock('$lib/server/db/orders', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('$lib/server/db/orders')>();
+  return { ...actual, createOrder: vi.fn(actual.createOrder) };
+});
 
 describe('Orders API', () => {
   const mockOrder = {
@@ -59,6 +71,16 @@ describe('Orders API', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(repriceCheckout).mockImplementation(async (_db, _site, items, shipping) => ({
+      items: items.map((item) => ({
+        item: { ...item, price: 100 },
+        lineTotal: 100 * item.quantity
+      })),
+      subtotal: 200,
+      tax: 0,
+      total: 200 + shipping,
+      taxRule: { enabled: false, ratePercent: 0, pricesIncludeTax: false }
+    }));
   });
 
   const baseOrderData = {
@@ -173,6 +195,36 @@ describe('Orders API', () => {
       );
       expect(response.status).toBe(451);
       expect(((await response.json()) as { success: boolean }).success).toBe(false);
+    });
+
+    it('ignores client-supplied prices and totals and stores the server-derived ones', async () => {
+      const response = await POST(
+        makeRequest({
+          ...baseOrderData,
+          items: [{ ...baseOrderData.items[0], price: 0.01 }],
+          subtotal: 0.02,
+          tax: 0,
+          total: 0.02,
+          payment_method: { type: 'manual' }
+        })
+      );
+      expect(response.status).toBe(200);
+      expect(repriceCheckout).toHaveBeenCalledWith(mockDB, 'test-site', expect.any(Array), 9.99);
+      const stored = vi.mocked(createOrder).mock.calls[0][2];
+      expect(stored.subtotal).toBe(200);
+      expect(stored.total).toBe(209.99);
+      expect(stored.items[0].price).toBe(100);
+    });
+
+    it('rejects an unpriceable cart with 400', async () => {
+      vi.mocked(repriceCheckout).mockRejectedValueOnce(
+        new CheckoutPricingError('Unknown product "x"')
+      );
+      const response = await POST(
+        makeRequest({ ...baseOrderData, payment_method: { type: 'manual' } })
+      );
+      expect(response.status).toBe(400);
+      expect(createOrder).not.toHaveBeenCalled();
     });
   });
 });
