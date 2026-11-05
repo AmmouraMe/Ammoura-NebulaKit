@@ -3,7 +3,14 @@
  * All queries are scoped by site_id
  */
 
-import { executeOne, execute, generateId, getCurrentTimestamp } from './connection.js';
+import {
+  executeOne,
+  execute,
+  generateId,
+  getCurrentTimestamp,
+  listLimit,
+  type ListOptions
+} from './connection.js';
 
 export interface DBProductMedia {
   id: string;
@@ -36,6 +43,8 @@ export interface DBMediaLibraryItem {
   height: number | null;
   duration: number | null;
   used_count: number;
+  /** Provenance (migration 0099). Absent on rows read before it existed. */
+  source?: 'library' | 'customer_design';
   created_at: number;
   updated_at: number;
 }
@@ -193,11 +202,15 @@ export async function deleteProductMedia(
  * offered back to the owner as site content. Pass `source: 'customer_design'`
  * to review it deliberately.
  */
+/** Default page size for the media library; generous so current callers see everything. */
+export const MEDIA_LIST_DEFAULT_LIMIT = 2000;
+
 export async function getMediaLibrary(
   db: D1Database,
   siteId: string,
   type?: 'image' | 'video',
-  source: 'library' | 'customer_design' | 'all' = 'library'
+  source: 'library' | 'customer_design' | 'all' = 'library',
+  options: ListOptions = {}
 ): Promise<DBMediaLibraryItem[]> {
   let query = 'SELECT * FROM media_library WHERE site_id = ?';
   const params: unknown[] = [siteId];
@@ -212,7 +225,13 @@ export async function getMediaLibrary(
     params.push(type);
   }
 
-  query += ' ORDER BY created_at DESC';
+  if (options.before !== undefined) {
+    query += ' AND created_at < ?';
+    params.push(options.before);
+  }
+
+  query += ' ORDER BY created_at DESC LIMIT ?';
+  params.push(listLimit(options.limit, MEDIA_LIST_DEFAULT_LIMIT));
 
   const result = await execute<DBMediaLibraryItem>(db, query, params);
   return result.results || [];

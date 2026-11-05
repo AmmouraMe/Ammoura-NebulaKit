@@ -3,7 +3,14 @@
  * All queries are scoped by site_id
  */
 
-import { executeOne, execute, generateId, getCurrentTimestamp } from './connection.js';
+import {
+  executeOne,
+  execute,
+  generateId,
+  getCurrentTimestamp,
+  listLimit,
+  type ListOptions
+} from './connection.js';
 import type { WidgetConfig } from '$lib/types/pages.js';
 
 // Raw database row interface (before boolean conversion)
@@ -170,15 +177,26 @@ export async function getPageBySlug(
   return result ? mapPageFromDB(result) : null;
 }
 
+/** Default page size for page lists; generous so current callers see every page. */
+export const PAGE_LIST_DEFAULT_LIMIT = 1000;
+
 /**
- * Get all pages for a site
+ * Get a site's pages, most recently updated first, bounded (see ListOptions).
  */
-export async function getAllPages(db: D1Database, siteId: string): Promise<DBPage[]> {
-  const result = await execute<DBPageRaw>(
-    db,
-    'SELECT * FROM pages WHERE site_id = ? ORDER BY updated_at DESC',
-    [siteId]
-  );
+export async function getAllPages(
+  db: D1Database,
+  siteId: string,
+  options: ListOptions = {}
+): Promise<DBPage[]> {
+  const params: unknown[] = [siteId];
+  let sql = 'SELECT * FROM pages WHERE site_id = ?';
+  if (options.before !== undefined) {
+    sql += ' AND updated_at < ?';
+    params.push(options.before);
+  }
+  sql += ' ORDER BY updated_at DESC LIMIT ?';
+  params.push(listLimit(options.limit, PAGE_LIST_DEFAULT_LIMIT));
+  const result = await execute<DBPageRaw>(db, sql, params);
   return (result.results || []).map(mapPageFromDB);
 }
 

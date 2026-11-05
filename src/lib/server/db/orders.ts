@@ -8,7 +8,9 @@ import {
   execute,
   executeBatch,
   generateId,
-  getCurrentTimestamp
+  getCurrentTimestamp,
+  listLimit,
+  type ListOptions
 } from './connection.js';
 import {
   buildOrderItemCustomizationStatements,
@@ -102,15 +104,26 @@ export async function getOrderById(
   ]);
 }
 
+/** Default page size for order lists; generous so current callers see every order. */
+export const ORDER_LIST_DEFAULT_LIMIT = 1000;
+
 /**
- * Get all orders for a site
+ * Get a site's orders, newest first, bounded (see ListOptions).
  */
-export async function getAllOrders(db: D1Database, siteId: string): Promise<DBOrder[]> {
-  const result = await execute<DBOrder>(
-    db,
-    'SELECT * FROM orders WHERE site_id = ? ORDER BY created_at DESC',
-    [siteId]
-  );
+export async function getAllOrders(
+  db: D1Database,
+  siteId: string,
+  options: ListOptions = {}
+): Promise<DBOrder[]> {
+  const params: unknown[] = [siteId];
+  let sql = 'SELECT * FROM orders WHERE site_id = ?';
+  if (options.before !== undefined) {
+    sql += ' AND created_at < ?';
+    params.push(options.before);
+  }
+  sql += ' ORDER BY created_at DESC LIMIT ?';
+  params.push(listLimit(options.limit, ORDER_LIST_DEFAULT_LIMIT));
+  const result = await execute<DBOrder>(db, sql, params);
   return result.results || [];
 }
 
@@ -120,13 +133,18 @@ export async function getAllOrders(db: D1Database, siteId: string): Promise<DBOr
 export async function getOrdersByUser(
   db: D1Database,
   siteId: string,
-  userId: string
+  userId: string,
+  options: ListOptions = {}
 ): Promise<DBOrder[]> {
-  const result = await execute<DBOrder>(
-    db,
-    'SELECT * FROM orders WHERE site_id = ? AND user_id = ? ORDER BY created_at DESC',
-    [siteId, userId]
-  );
+  const params: unknown[] = [siteId, userId];
+  let sql = 'SELECT * FROM orders WHERE site_id = ? AND user_id = ?';
+  if (options.before !== undefined) {
+    sql += ' AND created_at < ?';
+    params.push(options.before);
+  }
+  sql += ' ORDER BY created_at DESC LIMIT ?';
+  params.push(listLimit(options.limit, ORDER_LIST_DEFAULT_LIMIT));
+  const result = await execute<DBOrder>(db, sql, params);
   return result.results || [];
 }
 

@@ -407,9 +407,9 @@ describe('Product Media Repository', () => {
 
       // Owner-facing listing excludes customer design uploads by default.
       expect(mockPrepare).toHaveBeenCalledWith(
-        'SELECT * FROM media_library WHERE site_id = ? AND source = ? ORDER BY created_at DESC'
+        'SELECT * FROM media_library WHERE site_id = ? AND source = ? ORDER BY created_at DESC LIMIT ?'
       );
-      expect(mockBind).toHaveBeenCalledWith(siteId, 'library');
+      expect(mockBind).toHaveBeenCalledWith(siteId, 'library', 2000);
       expect(result).toEqual([mockMediaLibraryItem]);
     });
 
@@ -422,9 +422,9 @@ describe('Product Media Repository', () => {
       const result = await getMediaLibrary(mockDB, siteId, 'image');
 
       expect(mockPrepare).toHaveBeenCalledWith(
-        'SELECT * FROM media_library WHERE site_id = ? AND source = ? AND type = ? ORDER BY created_at DESC'
+        'SELECT * FROM media_library WHERE site_id = ? AND source = ? AND type = ? ORDER BY created_at DESC LIMIT ?'
       );
-      expect(mockBind).toHaveBeenCalledWith(siteId, 'library', 'image');
+      expect(mockBind).toHaveBeenCalledWith(siteId, 'library', 'image', 2000);
       expect(result).toEqual([mockMediaLibraryItem]);
     });
 
@@ -770,7 +770,7 @@ describe('media library provenance filter', () => {
 
     await getMediaLibrary(mockDB, siteId, undefined, 'customer_design');
 
-    expect(mockBind).toHaveBeenCalledWith(siteId, 'customer_design');
+    expect(mockBind).toHaveBeenCalledWith(siteId, 'customer_design', 2000);
   });
 
   it('can opt out of the filter entirely', async () => {
@@ -782,8 +782,22 @@ describe('media library provenance filter', () => {
     await getMediaLibrary(mockDB, siteId, undefined, 'all');
 
     expect(mockPrepare).toHaveBeenCalledWith(
-      'SELECT * FROM media_library WHERE site_id = ? ORDER BY created_at DESC'
+      'SELECT * FROM media_library WHERE site_id = ? ORDER BY created_at DESC LIMIT ?'
     );
-    expect(mockBind).toHaveBeenCalledWith(siteId);
+    expect(mockBind).toHaveBeenCalledWith(siteId, 2000);
+  });
+
+  it('pages with a limit and a created_at cursor', async () => {
+    const mockAll = vi.fn().mockResolvedValue({ results: [] });
+    const mockBind = vi.fn().mockReturnValue({ all: mockAll });
+    const mockPrepare = vi.fn().mockReturnValue({ bind: mockBind });
+    const mockDB = { prepare: mockPrepare } as unknown as D1Database;
+
+    await getMediaLibrary(mockDB, siteId, undefined, 'all', { limit: 50, before: 123 });
+
+    expect(mockPrepare).toHaveBeenCalledWith(
+      'SELECT * FROM media_library WHERE site_id = ? AND created_at < ? ORDER BY created_at DESC LIMIT ?'
+    );
+    expect(mockBind).toHaveBeenCalledWith(siteId, 123, 50);
   });
 });
