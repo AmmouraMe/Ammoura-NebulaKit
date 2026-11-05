@@ -35,7 +35,9 @@ main = ".svelte-kit/cloudflare/_worker.js"
 crons = [
   # Fulfillment retry sweep. Was a GitHub Actions workflow curling an
   # endpoint until issue #114.
-  "*/10 * * * *"
+  "*/10 * * * *",
+  # Daily retention prune (sessions, logs, notifications, job run history).
+  "17 8 * * *"
 ]
 
 [assets]

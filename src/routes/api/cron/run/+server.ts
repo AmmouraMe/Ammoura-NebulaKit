@@ -20,7 +20,7 @@ import { json, error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { getDB } from '$lib/server/db/connection';
 import { getScheduledJobByName, jobsForCron, SCHEDULED_JOBS } from '$lib/server/scheduler/registry';
-import { pruneRunHistory, runJobs } from '$lib/server/scheduler/runner';
+import { runJobs } from '$lib/server/scheduler/runner';
 import { INTERNAL_SCHEDULER_TOKEN_HEADER } from '$lib/server/scheduler/internal-token';
 import { timingSafeEqual } from '$lib/server/timing-safe';
 
@@ -92,8 +92,6 @@ export const POST: RequestHandler = async ({ request, platform, url }) => {
   const trigger = cron ? 'cron' : 'manual';
   const ran = await runJobs(getDB(platform), platform.env, jobs, { trigger, cron });
 
-  // Cheap, and it keeps history bounded without a second job that can fail.
-  const pruned = await pruneRunHistory(getDB(platform));
-
-  return json({ ok: true, cron, ran, pruned });
+  // Run history is pruned by the daily `retention-prune` job, not every tick.
+  return json({ ok: true, cron, ran });
 };
