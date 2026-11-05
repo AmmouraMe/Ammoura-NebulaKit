@@ -3,7 +3,7 @@ import { getDB, getAccountBySessionToken, getUserBySessionToken } from '$lib/ser
 import { ACCOUNT_SESSION_COOKIE } from '$lib/server/db/account-sessions';
 import { USER_SESSION_COOKIE } from '$lib/server/db/user-sessions';
 import {
-  getSiteSettings,
+  getSiteSettingsMap,
   readComingSoon,
   readLanguageSettings,
   readRegionalPricing
@@ -228,8 +228,8 @@ export const handle: Handle = async ({ event, resolve }) => {
   let comingSoon = { enabled: false };
   if (event.platform?.env?.DB) {
     try {
-      const rows = await getSiteSettings(getDB(event.platform), siteId);
-      const settingsMap = new Map(rows.map((row) => [row.setting_key, row.setting_value]));
+      // Memoized per isolate (60 s); a settings save clears it in this isolate.
+      const settingsMap = await getSiteSettingsMap(getDB(event.platform), siteId);
       languageSettings = readLanguageSettings(settingsMap);
       comingSoon = readComingSoon(settingsMap);
       event.locals.regionalPricing = readRegionalPricing(settingsMap);

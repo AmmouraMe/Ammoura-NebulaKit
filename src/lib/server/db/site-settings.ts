@@ -2,6 +2,7 @@ import type { D1Database } from '@cloudflare/workers-types';
 import { parseRegionalPricing, type RegionalPricingSettings } from '$lib/utils/regionalPricing';
 import { DEFAULT_STORE_NAME } from '$lib/branding';
 import { encrypt, decrypt } from '../crypto.js';
+import { IsolateCache, ISOLATE_MEMO_TTL_MS } from '../isolate-cache.js';
 
 export interface SiteSetting {
   id: string;
@@ -111,6 +112,38 @@ export interface ApiSettings {
 /**
  * Get all site settings for a given site
  */
+/**
+ * Per-isolate memo of each site's settings as key -> value, for the request
+ * hook (locale, coming-soon gate, regional pricing on every request). Cleared
+ * for a site by `upsertSiteSetting` in this isolate; other isolates pick a
+ * change up within ISOLATE_MEMO_TTL_MS.
+ */
+const settingsMemo = new IsolateCache<Map<string, string>>(ISOLATE_MEMO_TTL_MS);
+
+/** Test hook: forget every memoized settings map. */
+export function clearSiteSettingsMemo(): void {
+  settingsMemo.clear();
+}
+
+/**
+ * The site's settings as a key -> value map, memoized per isolate. Selects
+ * only the two columns the hook needs.
+ */
+export async function getSiteSettingsMap(
+  db: D1Database,
+  siteId: string
+): Promise<Map<string, string>> {
+  const memoized = settingsMemo.get(siteId);
+  if (memoized) return memoized;
+  const result = await db
+    .prepare('SELECT setting_key, setting_value FROM site_settings WHERE site_id = ?')
+    .bind(siteId)
+    .all<{ setting_key: string; setting_value: string }>();
+  const map = new Map((result.results || []).map((row) => [row.setting_key, row.setting_value]));
+  settingsMemo.set(siteId, map);
+  return map;
+}
+
 export async function getSiteSettings(db: D1Database, siteId: string): Promise<SiteSetting[]> {
   const result = await db
     .prepare('SELECT * FROM site_settings WHERE site_id = ? ORDER BY setting_key')
@@ -156,6 +189,7 @@ export async function upsertSiteSetting(
     )
     .bind(id, siteId, key, value, value)
     .run();
+  settingsMemo.delete(siteId);
 }
 
 /**

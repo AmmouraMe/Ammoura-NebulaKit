@@ -1183,3 +1183,28 @@ describe('Site Settings Database Functions', () => {
     });
   });
 });
+
+describe('getSiteSettingsMap (per-isolate memo)', () => {
+  it('reads two columns once, then serves from memo until a setting is saved', async () => {
+    const { getSiteSettingsMap, upsertSiteSetting, clearSiteSettingsMemo } =
+      await import('./site-settings');
+    clearSiteSettingsMemo();
+    const all = vi.fn().mockResolvedValue({
+      results: [{ setting_key: 'locale', setting_value: 'en' }]
+    });
+    const run = vi.fn().mockResolvedValue({ success: true });
+    const prepare = vi.fn().mockReturnValue({ bind: vi.fn().mockReturnValue({ all, run }) });
+    const db = { prepare } as unknown as D1Database;
+
+    expect((await getSiteSettingsMap(db, 'memo-site')).get('locale')).toBe('en');
+    expect(prepare.mock.calls[0][0]).toBe(
+      'SELECT setting_key, setting_value FROM site_settings WHERE site_id = ?'
+    );
+    await getSiteSettingsMap(db, 'memo-site');
+    expect(all).toHaveBeenCalledTimes(1);
+
+    await upsertSiteSetting(db, 'memo-site', 'locale', 'fr');
+    await getSiteSettingsMap(db, 'memo-site');
+    expect(all).toHaveBeenCalledTimes(2);
+  });
+});
