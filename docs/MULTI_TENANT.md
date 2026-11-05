@@ -28,6 +28,12 @@ The `hooks.server.ts` file automatically:
 3. Stores the `site_id` in `event.locals.siteId`
 4. Makes it available to all pages and endpoints
 
+Hostname → site id and the site's settings are memoized per isolate for 60 s
+(`src/lib/server/isolate-cache.ts`), in front of the optional `SITE_ROUTES` KV
+cache and D1. A settings save or `purgeRouteCache` clears the memo in the
+isolate that made the change; other isolates converge within 60 s. See
+[SCALE_ARCHITECTURE.md](SCALE_ARCHITECTURE.md).
+
 ### 2. Data Scoping
 
 All database queries are automatically scoped by `site_id`:
@@ -196,6 +202,12 @@ export async function load({ platform, locals }) {
 - All repository functions require `site_id`
 - Hooks automatically set site context
 - Type-safe interfaces prevent accidental cross-site queries
+
+- Storage routing goes through `src/lib/server/tenant-storage.ts`
+  (`storageForLocals`, `resolveSiteForRequest`): the target is derived only
+  from the hostname-resolved site, never from headers, params, cookies or body.
+  `tenant-storage.test.ts` is a fast-check property test that a request
+  resolved to site A never yields site B's target.
 
 ### 3. Query Level
 
