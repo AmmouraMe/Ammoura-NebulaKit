@@ -51,8 +51,8 @@ directory = ".svelte-kit/cloudflare"
 # (see .dev.vars.example).
 PLATFORM_SITES_DOMAIN = "ammoura.me"
 # Public origin the status-check job fetches /api/status/ping from (docs/STATUS_PAGE.md).
-# Not set yet: until it is, the status page has no outside view of the website.
-# STATUS_PROBE_URL = "https://ammoura.me"
+# Origin of the production site, so the status page has an outside view of the website.
+STATUS_PROBE_URL = "https://ammoura.me"
 
 # Secrets (set with `wrangler secret put <NAME>`, never in [vars]):
 #   PLATFORM_ENGINEER_EMAIL — the user with this email is elevated to
