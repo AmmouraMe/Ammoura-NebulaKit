@@ -47,6 +47,7 @@ declare global {
         EMAIL_FROM?: string; // From header for outbound email
         PLATFORM_ENGINEER_EMAIL?: string; // secret: this user is elevated to platform_engineer on sign-in
         ENCRYPTION_KEY?: string; // Base64-encoded AES-256 key for encrypting secrets
+        STATUS_PROBE_URL?: string; // public https origin the status check fetches /api/status/ping from; unset = no outside probe
         CRON_SECRET?: string; // secret: bearer token for running a scheduled job by hand
         SCHEDULER_INTERNAL_TOKEN?: string; // minted per cron invocation in worker/entry.js; never stored
         // OAuth provider credentials (dynamically indexed)

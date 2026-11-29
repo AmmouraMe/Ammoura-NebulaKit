@@ -8,9 +8,10 @@
  */
 
 import { FULFILLMENT_RETRY_JOB } from './jobs/fulfillment-retry';
+import { STATUS_CHECK_JOB } from './jobs/status-check';
 import type { ScheduledJob } from './types';
 
-export const SCHEDULED_JOBS: readonly ScheduledJob[] = [FULFILLMENT_RETRY_JOB];
+export const SCHEDULED_JOBS: readonly ScheduledJob[] = [FULFILLMENT_RETRY_JOB, STATUS_CHECK_JOB];
 
 /** Every distinct cron expression the registry needs fired. */
 export function registeredCrons(): string[] {

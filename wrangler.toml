@@ -35,7 +35,9 @@ main = ".svelte-kit/cloudflare/_worker.js"
 crons = [
   # Fulfillment retry sweep. Was a GitHub Actions workflow curling an
   # endpoint until issue #114.
-  "*/10 * * * *"
+  "*/10 * * * *",
+  # Public status page: one check a minute (src/lib/server/scheduler/jobs/status-check.ts).
+  "* * * * *"
 ]
 
 [assets]
@@ -48,6 +50,9 @@ directory = ".svelte-kit/cloudflare"
 # so .dev.vars must override this to `localhost` for local dev
 # (see .dev.vars.example).
 PLATFORM_SITES_DOMAIN = "ammoura.me"
+# Public origin the status-check job fetches /api/status/ping from (docs/STATUS_PAGE.md).
+# Origin of the production site, so the status page has an outside view of the website.
+STATUS_PROBE_URL = "https://ammoura.me"
 
 # Secrets (set with `wrangler secret put <NAME>`, never in [vars]):
 #   PLATFORM_ENGINEER_EMAIL — the user with this email is elevated to
