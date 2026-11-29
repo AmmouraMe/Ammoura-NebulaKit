@@ -170,6 +170,8 @@ One deployment serves many independent stores/sites. See
   fulfillment (`docs/PRINTFUL_INTEGRATION.md`), shipping (`docs/SHIPPING.md`)
 - **Scheduled jobs**: recurring work on Cloudflare Cron Triggers, declared in
   `src/lib/server/scheduler/registry.ts` (`docs/SCHEDULED_JOBS.md`)
+- **Status page**: public `/status` and `/api/status`, fed by the `status-check` job;
+  incidents posted at `/admin/status` (`docs/STATUS_PAGE.md`)
 - Comprehensive docs live in `docs/`; read the relevant doc before modifying a
   core feature, and update docs when adding significant features. `llms.txt`
   and `llms-full.txt` in the repo root contain Svelte/SvelteKit documentation

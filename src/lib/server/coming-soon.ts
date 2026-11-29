@@ -67,6 +67,7 @@ export const EXEMPT_PATHS = [
   '/terms-of-service',
   '/privacy',
   '/terms',
+  '/status',
   '/robots.txt',
   '/sitemap.xml',
   '/favicon.ico'
