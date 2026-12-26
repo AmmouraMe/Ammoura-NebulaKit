@@ -7,6 +7,12 @@
  * lives at POST /api/checkout/session; this endpoint never used to actually
  * verify payment either (it accepted a hardcoded test card), so nothing
  * that depended on real payment verification is being removed here.
+ *
+ * Money is never taken from the request (scale-phase1, 2026-11-05): item
+ * prices, subtotal, tax and total are re-derived server-side with
+ * `repriceCheckout`, exactly as the Stripe checkout does. The request's
+ * `subtotal`/`tax`/`total` are still accepted for backward compatibility but
+ * ignored. Shipping is passed through, as in checkout (see repriceCheckout).
  */
 
 import { json, type RequestEvent } from '@sveltejs/kit';
@@ -18,6 +24,7 @@ import {
   saveEquipmentValuesForOrderItems,
   type OrderItemEquipmentValueSubmission
 } from '$lib/server/db/equipment';
+import { repriceCheckout, CheckoutPricingError } from '$lib/server/checkout-pricing';
 
 interface CreateOrderRequest {
   items: Array<{
@@ -29,10 +36,13 @@ interface CreateOrderRequest {
     image: string;
     equipment_values?: OrderItemEquipmentValueSubmission[];
   }>;
-  subtotal: number;
-  shipping_cost: number;
-  tax: number;
-  total: number;
+  /** Ignored: recomputed server-side. */
+  subtotal?: number;
+  shipping_cost?: number;
+  /** Ignored: recomputed server-side. */
+  tax?: number;
+  /** Ignored: recomputed server-side. */
+  total?: number;
   shipping_address: {
     firstName: string;
     lastName: string;
@@ -104,21 +114,35 @@ export async function POST({ request, platform, locals }: RequestEvent): Promise
       return json({ success: false, error: RESTRICTED_REGION_MESSAGE }, { status: 451 });
     }
 
+    // Everything the client said about money is discarded and re-derived from
+    // the products table and the site's tax settings.
+    const shippingCost = data.shipping_cost ?? 0;
+    let priced;
+    try {
+      priced = await repriceCheckout(db, siteId, data.items, shippingCost);
+    } catch (err) {
+      if (err instanceof CheckoutPricingError) {
+        return json({ success: false, error: err.message }, { status: 400 });
+      }
+      throw err;
+    }
+    const items = priced.items.map((entry) => entry.item);
+
     // Create order in database
     const order = await createOrder(db, siteId, {
       user_id: userId,
-      items: data.items,
-      subtotal: data.subtotal,
-      shipping_cost: data.shipping_cost,
-      tax: data.tax,
-      total: data.total,
+      items,
+      subtotal: priced.subtotal,
+      shipping_cost: shippingCost,
+      tax: priced.tax,
+      total: priced.total,
       shipping_address: data.shipping_address,
       billing_address: data.billing_address,
       payment_method: data.payment_method,
       shipping_details: data.shipping_details
     });
 
-    await saveEquipmentValuesForOrderItems(db, order.id, data.items);
+    await saveEquipmentValuesForOrderItems(db, order.id, items);
 
     return json({
       success: true,

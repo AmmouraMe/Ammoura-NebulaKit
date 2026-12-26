@@ -87,9 +87,9 @@ describe('Orders Repository', () => {
       const result = await getAllOrders(mockDB, siteId);
 
       expect(mockPrepare).toHaveBeenCalledWith(
-        'SELECT * FROM orders WHERE site_id = ? ORDER BY created_at DESC'
+        'SELECT * FROM orders WHERE site_id = ? ORDER BY created_at DESC LIMIT ?'
       );
-      expect(mockBind).toHaveBeenCalledWith(siteId);
+      expect(mockBind).toHaveBeenCalledWith(siteId, 1000);
       expect(result).toEqual([mockOrder]);
     });
 
@@ -106,6 +106,22 @@ describe('Orders Repository', () => {
     });
   });
 
+  describe('getAllOrders paging', () => {
+    it('clamps the limit and applies the created_at cursor', async () => {
+      const mockAll = vi.fn().mockResolvedValue({ results: [] });
+      const mockBind = vi.fn().mockReturnValue({ all: mockAll });
+      const mockPrepare = vi.fn().mockReturnValue({ bind: mockBind });
+      const mockDB = { prepare: mockPrepare } as unknown as D1Database;
+
+      await getAllOrders(mockDB, siteId, { limit: 10_000_000, before: 42 });
+
+      expect(mockPrepare).toHaveBeenCalledWith(
+        'SELECT * FROM orders WHERE site_id = ? AND created_at < ? ORDER BY created_at DESC LIMIT ?'
+      );
+      expect(mockBind).toHaveBeenCalledWith(siteId, 42, 5000);
+    });
+  });
+
   describe('getOrdersByUser', () => {
     it('should get orders by user scoped by site', async () => {
       const mockResults = { results: [mockOrder], success: true };
@@ -117,9 +133,9 @@ describe('Orders Repository', () => {
       const result = await getOrdersByUser(mockDB, siteId, 'user-1');
 
       expect(mockPrepare).toHaveBeenCalledWith(
-        'SELECT * FROM orders WHERE site_id = ? AND user_id = ? ORDER BY created_at DESC'
+        'SELECT * FROM orders WHERE site_id = ? AND user_id = ? ORDER BY created_at DESC LIMIT ?'
       );
-      expect(mockBind).toHaveBeenCalledWith(siteId, 'user-1');
+      expect(mockBind).toHaveBeenCalledWith(siteId, 'user-1', 1000);
       expect(result).toEqual([mockOrder]);
     });
 

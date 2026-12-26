@@ -111,3 +111,22 @@ export function generateId(): string {
 export function getCurrentTimestamp(): number {
   return Math.floor(Date.now() / 1000);
 }
+
+/**
+ * Bounds for list queries that used to return every row (scale-phase1). The
+ * defaults are generous so existing callers see the same results at today's
+ * sizes; `before` is a keyset cursor on the sort column (pass the last row's
+ * value to get the next page).
+ */
+export interface ListOptions {
+  limit?: number;
+  before?: number;
+}
+
+export const MAX_LIST_LIMIT = 5000;
+
+/** Clamp a requested page size to [1, MAX_LIST_LIMIT], falling back to `fallback`. */
+export function listLimit(requested: number | undefined, fallback: number): number {
+  const n = Number.isFinite(requested) ? Math.floor(requested as number) : fallback;
+  return Math.min(Math.max(n, 1), MAX_LIST_LIMIT);
+}

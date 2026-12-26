@@ -1,6 +1,11 @@
 import { json, error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { getDB, getMediaLibrary, deleteMediaLibraryItem } from '$lib/server/db';
+import {
+  getDB,
+  getMediaLibrary,
+  getMediaLibraryItemById,
+  deleteMediaLibraryItem
+} from '$lib/server/db';
 
 /**
  * GET all media library items
@@ -53,11 +58,12 @@ export const DELETE: RequestHandler = async ({ request, platform, locals }) => {
 
     const data = (await request.json()) as { id: string; force?: boolean };
 
-    // Get the item to check usage and get filename for R2 deletion
-    const item = await getMediaLibrary(db, siteId);
-    const mediaItem = item.find((i) => i.id === data.id);
+    // Get the item to check usage and get filename for R2 deletion. One row by
+    // id (the list is now bounded); customer design artwork stays out of
+    // reach of this route, as it was when this searched the library list.
+    const mediaItem = await getMediaLibraryItemById(db, siteId, data.id);
 
-    if (!mediaItem) {
+    if (!mediaItem || (mediaItem.source ?? 'library') !== 'library') {
       throw error(404, 'Media not found');
     }
 

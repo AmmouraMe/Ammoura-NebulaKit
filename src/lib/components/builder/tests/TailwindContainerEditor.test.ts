@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { tick } from 'svelte';
 import TailwindContainerEditor from '../TailwindContainerEditor.svelte';
 import type { WidgetConfig } from '$lib/types/pages';
 
@@ -286,9 +287,7 @@ describe('TailwindContainerEditor', () => {
   });
 
   describe('Responsive Values', () => {
-    // TODO: This test needs investigation - Svelte reactive statements may not update
-    // properly in test environment when using component.$set() to change breakpoint
-    it.skip('handles responsive breakpoint changes', () => {
+    it('handles responsive breakpoint changes', async () => {
       const { component } = render(TailwindContainerEditor, {
         props: {
           config: mockConfig,
@@ -302,11 +301,12 @@ describe('TailwindContainerEditor', () => {
       const rowButton = buttons.find((btn) => btn.getAttribute('title') === 'Row (→)');
       expect(rowButton).toHaveClass('active');
 
-      // Update props using $set
+      // Update props using $set; Svelte 4 applies the update on the next tick
       component.$set({
         config: mockConfig,
         currentBreakpoint: 'mobile'
       });
+      await tick();
 
       // On mobile, column button should be active based on mockConfig.containerFlexDirection.mobile = 'column'
       const mobileButtons = screen.getAllByRole('button');

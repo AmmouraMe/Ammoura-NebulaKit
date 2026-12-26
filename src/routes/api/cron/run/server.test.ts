@@ -207,9 +207,7 @@ describe('POST /api/cron/run', () => {
     });
   });
 
-  it('reports what ran, and prunes history on the way out', async () => {
-    mockPrune.mockResolvedValue(3);
-
+  it('reports what ran, and leaves history pruning to the daily job', async () => {
     const response = await POST(
       makeEvent({ headers: { authorization: 'Bearer operator-secret' }, query: '?job=other' })
     );
@@ -217,8 +215,8 @@ describe('POST /api/cron/run', () => {
     expect(await response.json()).toEqual({
       ok: true,
       cron: null,
-      ran: [{ job: 'fulfillment-retry', outcome: 'succeeded', durationMs: 12 }],
-      pruned: 3
+      ran: [{ job: 'fulfillment-retry', outcome: 'succeeded', durationMs: 12 }]
     });
+    expect(mockPrune).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,7 @@
 import { json, error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { getDB, createMediaLibraryItem } from '$lib/server/db';
+import { putFileToR2, NO_MEDIA_BUCKET_MESSAGE } from '$lib/server/r2-upload';
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif'];
@@ -42,33 +43,20 @@ export const POST: RequestHandler = async ({ request, platform, locals }) => {
 
     const mediaType = isImage ? 'image' : 'video';
 
-    let url: string;
-
-    // Check if R2 bucket is available (production/preview)
-    if (platform?.env?.MEDIA_BUCKET) {
-      // Generate unique filename
-      const timestamp = Date.now();
-      const randomString = Math.random().toString(36).substring(2, 15);
-      const extension = file.name.split('.').pop() || '';
-      const filename = `${siteId}/${mediaType}s/${timestamp}-${randomString}.${extension}`;
-
-      // Upload to R2
-      const arrayBuffer = await file.arrayBuffer();
-      await platform.env.MEDIA_BUCKET.put(filename, arrayBuffer, {
-        httpMetadata: {
-          contentType: file.type
-        }
-      });
-
-      // Generate URL
-      url = `/api/media/${filename}`;
-    } else {
-      // Development fallback: convert to data URL
-      const arrayBuffer = await file.arrayBuffer();
-      const uint8Array = new Uint8Array(arrayBuffer);
-      const base64 = btoa(String.fromCharCode(...uint8Array));
-      url = `data:${file.type};base64,${base64}`;
+    // No bucket, no upload: the old base64-into-D1 fallback put whole files
+    // into one row. Local dev binds a local R2 bucket through wrangler.
+    if (!platform?.env?.MEDIA_BUCKET) {
+      throw error(503, NO_MEDIA_BUCKET_MESSAGE);
     }
+
+    const timestamp = Date.now();
+    const randomString = Math.random().toString(36).substring(2, 15);
+    const extension = file.name.split('.').pop() || '';
+    const filename = `${siteId}/${mediaType}s/${timestamp}-${randomString}.${extension}`;
+
+    // Streamed, not buffered (see r2-upload.ts).
+    await putFileToR2(platform.env.MEDIA_BUCKET, filename, file, file.type);
+    const url = `/api/media/${filename}`;
 
     // Get image dimensions if it's an image
     let width: number | undefined;

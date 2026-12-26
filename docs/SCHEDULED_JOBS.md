@@ -174,9 +174,17 @@ noise; six in a row is an outage.
 
 ## Retention
 
-Run history older than 30 days is pruned by the runner at the end of each
-dispatch. Deliberately not a job of its own: history that needs a scheduled job
-to stay small is a second thing that can fail.
+The daily `retention-prune` job (`17 8 * * *`) owns all retention
+(`src/lib/server/db/retention.ts`): expired `user_sessions`, `account_sessions`
+and `ai_sessions`; `activity_logs` older than 90 days; expired notifications
+and read notifications older than 90 days; `customer_upload_events` older than
+7 days; and scheduler run history older than 30 days. Every delete is bounded
+(`deleteInBatches`: 500 rows per statement, at most 20 statements per rule per
+run), so a backlog drains over several days instead of holding D1's writer.
+Run history used to be pruned at the end of every 10-minute dispatch; once a
+day is enough, and the prune no longer rides on every tick. A rule that fails
+(for example a table missing from an old local DB) is logged, the other rules
+still run, and the run is recorded as failed so it shows in the history.
 
 ## What is not here
 

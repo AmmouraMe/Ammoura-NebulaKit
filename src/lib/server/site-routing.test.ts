@@ -1,5 +1,10 @@
-import { describe, it, expect, vi } from 'vitest';
-import { resolveSiteIdForHostname, purgeRouteCache, ROUTE_CACHE_TTL_SECONDS } from './site-routing';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import {
+  resolveSiteIdForHostname,
+  purgeRouteCache,
+  clearRouteMemo,
+  ROUTE_CACHE_TTL_SECONDS
+} from './site-routing';
 
 function mockDb(
   domainRow: { site_id: string } | null,
@@ -29,6 +34,29 @@ function mockKv(initial: Record<string, string> = {}) {
 }
 
 describe('site-routing', () => {
+  beforeEach(() => clearRouteMemo());
+
+  it('memoizes per isolate: a second lookup touches neither KV nor D1', async () => {
+    const { db } = mockDb({ site_id: 'site-1' });
+    const { kv } = mockKv();
+    expect(await resolveSiteIdForHostname(db, kv, 'memo.example.com')).toBe('site-1');
+    const prepare = (db as unknown as { prepare: ReturnType<typeof vi.fn> }).prepare;
+    const calls = prepare.mock.calls.length;
+    expect(await resolveSiteIdForHostname(db, kv, 'MEMO.example.com')).toBe('site-1');
+    expect(prepare.mock.calls.length).toBe(calls);
+    expect(kv.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('purgeRouteCache drops the isolate memo too', async () => {
+    const first = mockDb({ site_id: 'site-1' });
+    await resolveSiteIdForHostname(first.db, undefined, 'moved.example.com');
+    await purgeRouteCache(undefined, 'moved.example.com');
+    const second = mockDb({ site_id: 'site-2' });
+    expect(await resolveSiteIdForHostname(second.db, undefined, 'moved.example.com')).toBe(
+      'site-2'
+    );
+  });
+
   it('should resolve via site_domains and cache the result', async () => {
     const { db } = mockDb({ site_id: 'site-1' });
     const { kv, store } = mockKv();

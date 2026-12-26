@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { handle, isOwnerOnlyRequest, resolveRequestId } from './hooks.server';
 import type { RequestEvent } from '@sveltejs/kit';
+import { clearRouteMemo } from '$lib/server/site-routing';
+import { clearSiteSettingsMemo } from '$lib/server/db/site-settings';
 
 describe('isOwnerOnlyRequest', () => {
   it.each([
@@ -57,6 +59,8 @@ describe('isOwnerOnlyRequest', () => {
 
 describe('Server Hooks', () => {
   beforeEach(() => {
+    clearRouteMemo();
+    clearSiteSettingsMemo();
     vi.clearAllMocks();
   });
 
